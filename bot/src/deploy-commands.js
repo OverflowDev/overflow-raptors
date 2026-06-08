@@ -47,6 +47,17 @@ const commands = [
       subcommand
         .setName("remove")
         .setDescription("Remove your saved wallet address."),
+    )
+    .addSubcommand((subcommand) =>
+      subcommand
+        .setName("export-missing")
+        .setDescription("Export winners who do not have a saved wallet.")
+        .addStringOption((option) =>
+          option
+            .setName("message_id")
+            .setDescription("The main giveaway message ID.")
+            .setRequired(true),
+        ),
     ),
   new SlashCommandBuilder()
     .setName("giveaway")
@@ -80,6 +91,26 @@ const commands = [
           option
             .setName("channel")
             .setDescription("Channel to post the giveaway in. Defaults to this channel.")
+            .setRequired(false),
+        )
+        .addRoleOption((option) =>
+          option
+            .setName("required_role")
+            .setDescription("Optional role required to enter.")
+            .setRequired(false),
+        )
+        .addIntegerOption((option) =>
+          option
+            .setName("min_account_age_days")
+            .setDescription("Optional minimum Discord account age in days.")
+            .setMinValue(0)
+            .setMaxValue(3650)
+            .setRequired(false),
+        )
+        .addBooleanOption((option) =>
+          option
+            .setName("winner_must_have_wallet")
+            .setDescription("If true, winners without saved wallets are skipped for backup winners.")
             .setRequired(false),
         ),
     )

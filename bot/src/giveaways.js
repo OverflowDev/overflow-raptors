@@ -1,7 +1,7 @@
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags } = require("discord.js");
 const crypto = require("crypto");
 const { formatDiscordTimestamp } = require("./duration");
-const { readGiveaways, updateGiveaways } = require("./storage");
+const { appendAuditLog, readGiveaways, readWallets, updateGiveaways } = require("./storage");
 
 function buildGiveawayEmbed(giveaway) {
   const status = giveaway.ended ? "DRAW CLOSED" : `OPEN UNTIL ${formatDiscordTimestamp(giveaway.endsAt)}`;
@@ -15,6 +15,11 @@ function buildGiveawayEmbed(giveaway) {
       { name: "STATUS", value: status, inline: false },
       { name: "ENTRIES", value: `${giveaway.entries.length} ${entryWord}`, inline: true },
       { name: "WINNERS", value: String(giveaway.winnerCount), inline: true },
+      {
+        name: "RULES",
+        value: buildRulesText(giveaway),
+        inline: false,
+      },
     )
     .setFooter({ text: `Export with main giveaway message ID: ${giveaway.messageId}` });
 }
@@ -38,7 +43,25 @@ function buildEnterRow(giveaway) {
   );
 }
 
-function createDraw(entries, winnerCount) {
+function buildRulesText(giveaway) {
+  const rules = [];
+
+  if (giveaway.requirements?.requiredRoleId) {
+    rules.push(`Role: <@&${giveaway.requirements.requiredRoleId}>`);
+  }
+
+  if (giveaway.requirements?.minAccountAgeDays) {
+    rules.push(`Account age: ${giveaway.requirements.minAccountAgeDays}+ days`);
+  }
+
+  if (giveaway.requirements?.winnerMustHaveWallet) {
+    rules.push("Winner must have saved wallet");
+  }
+
+  return rules.length ? rules.join("\n") : "Open to server members";
+}
+
+function createDraw(entries, winnerCount, wallets = {}, winnerMustHaveWallet = false) {
   const pool = [...new Set(entries)];
   const seed = crypto.randomBytes(32).toString("hex");
   const hash = crypto.createHash("sha256").update(seed).digest("hex");
@@ -49,14 +72,21 @@ function createDraw(entries, winnerCount) {
     }))
     .sort((left, right) => left.score.localeCompare(right.score))
     .map((entry) => entry.userId);
-  const winners = ranked.slice(0, winnerCount);
-  const backups = ranked.slice(winnerCount, winnerCount + Math.max(3, winnerCount));
+  const eligibleRanked = winnerMustHaveWallet
+    ? ranked.filter((userId) => wallets[userId]?.address)
+    : ranked;
+  const winners = eligibleRanked.slice(0, winnerCount);
+  const backups = eligibleRanked.slice(winnerCount, winnerCount + Math.max(3, winnerCount));
+  const skippedNoWallet = winnerMustHaveWallet
+    ? ranked.filter((userId) => !wallets[userId]?.address)
+    : [];
 
   return {
     backups,
     hash,
     ranked,
     seed,
+    skippedNoWallet,
     winners,
   };
 }
@@ -93,6 +123,21 @@ async function enterGiveaway(interaction) {
       return giveaways;
     }
 
+    if (giveaway.requirements?.requiredRoleId && !interaction.member?.roles?.cache?.has(giveaway.requirements.requiredRoleId)) {
+      response = "You do not have the required role for this giveaway.";
+      return giveaways;
+    }
+
+    if (giveaway.requirements?.minAccountAgeDays) {
+      const minimumAgeMs = giveaway.requirements.minAccountAgeDays * 24 * 60 * 60 * 1000;
+      const accountAgeMs = Date.now() - interaction.user.createdTimestamp;
+
+      if (accountAgeMs < minimumAgeMs) {
+        response = `Your Discord account must be at least ${giveaway.requirements.minAccountAgeDays} day(s) old to enter.`;
+        return giveaways;
+      }
+    }
+
     if (giveaway.entries.includes(interaction.user.id)) {
       response = "You are already entered in this giveaway.";
       return giveaways;
@@ -112,6 +157,7 @@ async function enterGiveaway(interaction) {
 
 async function endGiveaway(client, messageId, endedBy = "timer") {
   let endedGiveaway = null;
+  const wallets = await readWallets();
 
   await updateGiveaways((giveaways) => {
     const giveaway = giveaways.find((item) => item.messageId === messageId);
@@ -123,7 +169,12 @@ async function endGiveaway(client, messageId, endedBy = "timer") {
     giveaway.ended = true;
     giveaway.endedAt = Date.now();
     giveaway.endedBy = endedBy;
-    giveaway.draw = createDraw(giveaway.entries, giveaway.winnerCount);
+    giveaway.draw = createDraw(
+      giveaway.entries,
+      giveaway.winnerCount,
+      wallets,
+      Boolean(giveaway.requirements?.winnerMustHaveWallet),
+    );
     giveaway.winners = giveaway.draw.winners;
     giveaway.backups = giveaway.draw.backups;
     endedGiveaway = giveaway;
@@ -145,11 +196,24 @@ async function endGiveaway(client, messageId, endedBy = "timer") {
     : "";
 
   await message.reply(`**RAPTORS GIVEAWAY CLOSED**\nPrize: **${endedGiveaway.prize}**\nWinner(s): ${winnerText}${backupText}`);
+  await appendAuditLog({
+    guildId: endedGiveaway.guildId,
+    action: "giveaway.end",
+    actorId: endedBy,
+    messageId,
+    data: {
+      prize: endedGiveaway.prize,
+      winners: endedGiveaway.winners,
+      backups: endedGiveaway.backups,
+      skippedNoWallet: endedGiveaway.draw?.skippedNoWallet ?? [],
+    },
+  });
   return endedGiveaway;
 }
 
-async function rerollGiveaway(client, messageId) {
+async function rerollGiveaway(client, messageId, rerolledBy = "system") {
   let rerolledGiveaway = null;
+  const wallets = await readWallets();
 
   await updateGiveaways((giveaways) => {
     const giveaway = giveaways.find((item) => item.messageId === messageId);
@@ -158,7 +222,12 @@ async function rerollGiveaway(client, messageId) {
       return giveaways;
     }
 
-    const draw = createDraw(giveaway.entries, giveaway.winnerCount);
+    const draw = createDraw(
+      giveaway.entries,
+      giveaway.winnerCount,
+      wallets,
+      Boolean(giveaway.requirements?.winnerMustHaveWallet),
+    );
     giveaway.draw = draw;
     giveaway.winners = draw.winners;
     giveaway.backups = draw.backups;
@@ -177,6 +246,17 @@ async function rerollGiveaway(client, messageId) {
     : "No valid entries.";
 
   await message.reply(`Reroll for **${rerolledGiveaway.prize}**. New winner(s): ${winnerText}`);
+  await appendAuditLog({
+    guildId: rerolledGiveaway.guildId,
+    action: "giveaway.reroll",
+    actorId: rerolledBy,
+    messageId,
+    data: {
+      prize: rerolledGiveaway.prize,
+      winners: rerolledGiveaway.winners,
+      backups: rerolledGiveaway.backups,
+    },
+  });
   return rerolledGiveaway;
 }
 

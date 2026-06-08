@@ -16,6 +16,7 @@ export default function SiteHeader() {
         <nav className="flex min-w-0 gap-2 overflow-x-auto text-sm font-black uppercase text-white [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <Link className="rounded-full border border-white/15 bg-white/5 px-3 py-2 hover:border-[#ff2bd6] hover:text-[#35d9ff]" href="/docs">Docs</Link>
           <Link className="rounded-full border border-white/15 bg-white/5 px-3 py-2 hover:border-[#ff2bd6] hover:text-[#35d9ff]" href="/dashboard">Dashboard</Link>
+          <Link className="rounded-full border border-white/15 bg-white/5 px-3 py-2 hover:border-[#ff2bd6] hover:text-[#35d9ff]" href="/support">Support</Link>
           <Link className="rounded-full border border-white/15 bg-white/5 px-3 py-2 hover:border-[#ff2bd6] hover:text-[#35d9ff]" href="/privacy">Privacy</Link>
         </nav>
       </div>

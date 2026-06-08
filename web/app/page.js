@@ -1,7 +1,10 @@
 import CodeBlock from "@/components/CodeBlock";
 import DiscordPreview from "@/components/DiscordPreview";
+import FAQ from "@/components/FAQ";
+import FlowPreview from "@/components/FlowPreview";
 import InviteButton from "@/components/InviteButton";
 import PageShell from "@/components/PageShell";
+import StatusBadge from "@/components/StatusBadge";
 import { getPublicConfig } from "@/lib/config";
 
 export default function HomePage() {
@@ -15,6 +18,9 @@ export default function HomePage() {
             <p className="mb-4 w-fit rounded-full border border-white/15 bg-white/10 px-4 py-2 text-[0.68rem] font-black uppercase tracking-[0.14em] text-[#35d9ff] sm:text-xs">
               Discord raffles / wallet exports
             </p>
+            <div className="mb-5">
+              <StatusBadge />
+            </div>
             <h1 className="mb-5 max-w-[760px] text-balance text-[clamp(3.1rem,6.2vw,6.4rem)] font-black uppercase leading-[0.86] tracking-[-0.065em] text-white">
               Draw winners. Export wallets.
             </h1>
@@ -39,6 +45,8 @@ export default function HomePage() {
           </div>
         </section>
 
+        <FlowPreview />
+
         <section className="mx-auto w-full max-w-6xl px-5 py-14 md:px-8">
             <p className="mb-4 w-fit rounded-full border border-white/15 bg-white/10 px-4 py-2 text-xs font-black uppercase tracking-[0.14em] text-[#ffb038]">
             Server owner flow
@@ -60,10 +68,24 @@ export default function HomePage() {
           </div>
         </section>
 
+        <FAQ />
+
         <section className="mx-auto w-full max-w-6xl px-5 pb-16 md:px-8">
           <div className="rounded-xl border border-white/15 bg-white/10 p-6">
             <h2 className="mb-3 text-2xl font-black uppercase tracking-tight text-white">First server command</h2>
             <CodeBlock>/settings export-role role:@GiveawayManager</CodeBlock>
+          </div>
+        </section>
+
+        <section className="mx-auto w-full max-w-6xl px-5 pb-20 md:px-8">
+          <div className="rounded-2xl border border-white/15 bg-gradient-to-r from-[#35d9ff]/20 via-[#ff2bd6]/20 to-[#ffb038]/20 p-8 text-center">
+            <h2 className="mx-auto mb-4 max-w-3xl text-4xl font-black uppercase tracking-[-0.055em] text-white md:text-6xl">
+              Ready for your server?
+            </h2>
+            <p className="mx-auto mb-6 max-w-2xl text-zinc-300">
+              Add Crypto Raptors, set your export role, and run your first wallet-ready giveaway in minutes.
+            </p>
+            <InviteButton inviteUrl={inviteUrl} />
           </div>
         </section>
       </main>

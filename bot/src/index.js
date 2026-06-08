@@ -12,9 +12,11 @@ const {
 const { token, validateConfig } = require("./config");
 const { parseDuration } = require("./duration");
 const {
+  appendAuditLog,
   readGiveaways,
   readSettings,
   readWallets,
+  updateBotStatus,
   updateGiveaways,
   updateSettings,
   updateWallets,
@@ -37,8 +39,18 @@ const client = new Client({
 
 client.once(Events.ClientReady, async (readyClient) => {
   console.log(`Logged in as ${readyClient.user.tag}.`);
+  await updateBotStatus({
+    tag: readyClient.user.tag,
+    status: "online",
+    updatedAt: Date.now(),
+  });
   await sweepEndedGiveaways(client);
   setInterval(() => sweepEndedGiveaways(client), 15_000);
+  setInterval(() => updateBotStatus({
+    tag: readyClient.user.tag,
+    status: "online",
+    updatedAt: Date.now(),
+  }).catch(console.error), 30_000);
 });
 
 client.on(Events.InteractionCreate, async (interaction) => {
@@ -137,6 +149,9 @@ async function handleStart(interaction) {
   const durationInput = interaction.options.getString("duration", true);
   const winnerCount = interaction.options.getInteger("winners", true);
   const channel = interaction.options.getChannel("channel") ?? interaction.channel;
+  const requiredRole = interaction.options.getRole("required_role");
+  const minAccountAgeDays = interaction.options.getInteger("min_account_age_days") ?? 0;
+  const winnerMustHaveWallet = interaction.options.getBoolean("winner_must_have_wallet") ?? false;
   const duration = parseDuration(durationInput);
 
   if (!duration) {
@@ -168,6 +183,13 @@ async function handleStart(interaction) {
     createdAt: Date.now(),
     endsAt,
     ended: false,
+    requirements: {
+      requiredRoleId: requiredRole?.id ?? null,
+      minAccountAgeDays,
+      winnerMustHaveWallet,
+      mustBeServerMember: true,
+      maxEntriesPerUser: 1,
+    },
   };
 
   const message = await channel.send({
@@ -188,6 +210,18 @@ async function handleStart(interaction) {
   await updateGiveaways((giveaways) => {
     giveaways.push(giveaway);
     return giveaways;
+  });
+  await appendAuditLog({
+    guildId: interaction.guildId,
+    action: "giveaway.start",
+    actorId: interaction.user.id,
+    messageId: giveaway.messageId,
+    data: {
+      prize,
+      winnerCount,
+      channelId: channel.id,
+      requirements: giveaway.requirements,
+    },
   });
 
   await interaction.reply({
@@ -212,6 +246,12 @@ async function handleSettings(interaction) {
       };
 
       return settings;
+    });
+    await appendAuditLog({
+      guildId: interaction.guildId,
+      action: "settings.export_role",
+      actorId: interaction.user.id,
+      data: { roleId: role.id },
     });
 
     await interaction.editReply({
@@ -285,6 +325,11 @@ async function handleWallet(interaction) {
     await interaction.editReply({
       content: "Removed your saved wallet address.",
     });
+    return;
+  }
+
+  if (subcommand === "export-missing") {
+    await handleExportMissingWallets(interaction);
   }
 }
 
@@ -362,7 +407,7 @@ async function handleReroll(interaction) {
   const messageId = interaction.options.getString("message_id", true);
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-  const giveaway = await rerollGiveaway(interaction.client, messageId);
+  const giveaway = await rerollGiveaway(interaction.client, messageId, interaction.user.id);
 
   if (!giveaway) {
     await interaction.editReply("I could not find an ended giveaway with that message ID.");
@@ -427,6 +472,64 @@ async function handleExport(interaction) {
   await interaction.editReply({
     content: `Exported ${giveaway.winners.length} winner(s) for **${giveaway.prize}**.`,
     files: [attachment],
+  });
+  await appendAuditLog({
+    guildId: interaction.guildId,
+    action: "giveaway.export",
+    actorId: interaction.user.id,
+    messageId,
+    data: { winners: giveaway.winners },
+  });
+}
+
+async function handleExportMissingWallets(interaction) {
+  const messageId = interaction.options.getString("message_id", true);
+  const settings = await readSettings();
+  const exportRoleId = settings[interaction.guildId]?.exportRoleId;
+
+  if (!exportRoleId) {
+    await interaction.editReply("Winner wallet exports are not configured yet. A server manager needs to run `/settings export-role` first.");
+    return;
+  }
+
+  if (!interaction.member?.roles?.cache?.has(exportRoleId)) {
+    await interaction.editReply("You do not have the role required to export winner wallet reports.");
+    return;
+  }
+
+  const giveaways = await readGiveaways();
+  const giveaway = giveaways.find(
+    (item) => item.messageId === messageId && item.guildId === interaction.guildId,
+  );
+
+  if (!giveaway || !giveaway.ended) {
+    await interaction.editReply("I could not find an ended giveaway with that message ID.");
+    return;
+  }
+
+  const wallets = await readWallets();
+  const missing = giveaway.winners.filter((userId) => !wallets[userId]?.address);
+  const rows = [
+    ["discord_user_id", "discord_mention", "reason"],
+    ...missing.map((userId) => [userId, `<@${userId}>`, "missing_wallet"]),
+  ];
+  const csv = rows.map((row) => row.map(escapeCsvValue).join(",")).join("\n");
+  const attachment = new AttachmentBuilder(Buffer.from(`${csv}\n`, "utf8"), {
+    name: `giveaway-${messageId}-missing-wallets.csv`,
+  });
+
+  await interaction.editReply({
+    content: missing.length
+      ? `Found ${missing.length} winner(s) without saved wallets.`
+      : "All winners have saved wallets.",
+    files: [attachment],
+  });
+  await appendAuditLog({
+    guildId: interaction.guildId,
+    action: "wallet.export_missing",
+    actorId: interaction.user.id,
+    messageId,
+    data: { missing },
   });
 }
 

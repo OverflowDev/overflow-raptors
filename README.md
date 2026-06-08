@@ -82,6 +82,7 @@ Vercel needs only:
 CLIENT_ID=your_discord_application_id
 PUBLIC_BASE_URL=https://your-vercel-url.vercel.app
 SUPPORT_EMAIL=your_email@example.com
+DATABASE_URL=postgresql://...
 ```
 
 The VPS/Railway bot host needs:
@@ -90,11 +91,73 @@ The VPS/Railway bot host needs:
 DISCORD_TOKEN=your_bot_token
 CLIENT_ID=your_discord_application_id
 GUILD_ID=
+DATABASE_URL=postgresql://...
 ```
 
 Leave `GUILD_ID` blank for public/global commands.
 
 Never put `DISCORD_TOKEN` in Vercel.
+
+## PostgreSQL Setup
+
+The bot now uses PostgreSQL instead of JSON files.
+
+Use one PostgreSQL database for:
+
+```text
+bot/  required for giveaways, wallets, settings, audit logs
+web/  optional but recommended for bot online/offline status
+```
+
+The bot creates these tables automatically on startup:
+
+```text
+giveaways
+wallets
+settings
+audit_logs
+bot_status
+```
+
+### Railway PostgreSQL
+
+1. Open Railway.
+2. Create a project.
+3. Add **PostgreSQL**.
+4. Open the PostgreSQL service.
+5. Copy `DATABASE_URL`.
+6. Add `DATABASE_URL` to the bot service.
+7. Add the same `DATABASE_URL` to Vercel if you want the website status badge to show bot online/offline.
+
+### VPS PostgreSQL
+
+Install PostgreSQL:
+
+```bash
+apt-get update
+apt-get install -y postgresql postgresql-contrib
+```
+
+Create database and user:
+
+```bash
+sudo -u postgres psql
+```
+
+Inside `psql`:
+
+```sql
+create database crypto_raptors;
+create user crypto_raptors_user with encrypted password 'CHANGE_THIS_PASSWORD';
+grant all privileges on database crypto_raptors to crypto_raptors_user;
+\q
+```
+
+Use this connection string:
+
+```env
+DATABASE_URL=postgresql://crypto_raptors_user:CHANGE_THIS_PASSWORD@localhost:5432/crypto_raptors
+```
 
 ## Get Discord Values
 
@@ -134,6 +197,7 @@ Fill `bot\.env`:
 DISCORD_TOKEN=your_bot_token
 CLIENT_ID=your_discord_application_id
 GUILD_ID=your_test_server_id
+DATABASE_URL=postgresql://...
 ```
 
 Create web env:
@@ -148,6 +212,7 @@ Fill `web\.env`:
 CLIENT_ID=your_discord_application_id
 PUBLIC_BASE_URL=http://localhost:3000
 SUPPORT_EMAIL=your_email@example.com
+DATABASE_URL=postgresql://...
 ```
 
 Install web dependencies:
@@ -223,6 +288,7 @@ Output Directory: leave default
 CLIENT_ID=your_discord_application_id
 PUBLIC_BASE_URL=https://placeholder.com
 SUPPORT_EMAIL=your_email@example.com
+DATABASE_URL=postgresql://...
 ```
 
 8. Deploy.
@@ -312,6 +378,7 @@ Add:
 DISCORD_TOKEN=your_bot_token
 CLIENT_ID=your_discord_application_id
 GUILD_ID=
+DATABASE_URL=postgresql://...
 ```
 
 Start the bot:
@@ -385,6 +452,20 @@ Global commands can take time to appear in Discord.
 /giveaway start prize:"Discord Nitro" duration:"1h" winners:1
 ```
 
+Optional giveaway requirements:
+
+```text
+/giveaway start prize:"NFT" duration:"1h" winners:1 required_role:@Holder min_account_age_days:30 winner_must_have_wallet:true
+```
+
+What these options do:
+
+```text
+required_role             only members with this role can enter
+min_account_age_days      blocks very new Discord accounts
+winner_must_have_wallet   winners without saved wallets are skipped for backup winners
+```
+
 7. Users click:
 
 ```text
@@ -399,16 +480,41 @@ Check Wallet
 /giveaway export message_id:"MAIN_GIVEAWAY_MESSAGE_ID"
 ```
 
-## Important Production Note
-
-The bot currently stores data in JSON files:
+Manager can export winners missing wallets:
 
 ```text
-bot/data/giveaways.json
-bot/data/settings.json
-bot/data/wallets.json
+/wallet export-missing message_id:"MAIN_GIVEAWAY_MESSAGE_ID"
 ```
 
-This is okay for testing. For real public launch, use a database, preferably PostgreSQL. Wallet addresses should not depend on local files that can be lost during redeploys.
+## Audit Logs
+
+Admin actions are written to PostgreSQL in `audit_logs`.
+
+Logged actions include:
+
+```text
+giveaway.start
+giveaway.end
+giveaway.reroll
+giveaway.export
+wallet.export_missing
+settings.export_role
+```
+
+Each log stores the server ID, action, actor ID, giveaway message ID where relevant, timestamp, and metadata.
+
+## Important Production Note
+
+The bot stores launch data in PostgreSQL:
+
+```text
+giveaways
+wallets
+settings
+audit_logs
+bot_status
+```
+
+Do not use local JSON files for public launch wallet data.
 
 Full details are also in [DEPLOYMENT.md](./DEPLOYMENT.md).

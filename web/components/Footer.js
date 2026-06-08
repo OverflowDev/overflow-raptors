@@ -6,6 +6,8 @@ export default function Footer() {
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-4">
         <span>Crypto Raptors</span>
         <Link className="hover:text-[#35d9ff]" href="/privacy">Privacy Policy</Link>
+        <Link className="hover:text-[#35d9ff]" href="/terms">Terms</Link>
+        <Link className="hover:text-[#35d9ff]" href="/support">Support</Link>
         <Link className="hover:text-[#35d9ff]" href="/docs">Docs</Link>
       </div>
     </footer>
