@@ -1,0 +1,16 @@
+{
+  "name": "raptors-bot-worker",
+  "version": "1.0.0",
+  "description": "Always-on Discord worker for Raptors Bot giveaways.",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "deploy": "node src/deploy-commands.js",
+    "check": "node --check src/index.js && node --check src/deploy-commands.js && node --check src/giveaways.js && node --check src/storage.js"
+  },
+  "dependencies": {
+    "discord.js": "^14.16.3",
+    "dotenv": "^16.4.7"
+  }
+}
+

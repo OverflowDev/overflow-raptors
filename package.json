@@ -1,0 +1,17 @@
+{
+  "name": "raptors-bot",
+  "version": "1.0.0",
+  "description": "Raptors Bot monorepo: Discord giveaway bot plus launch website.",
+  "private": true,
+  "scripts": {
+    "bot:start": "node bot/src/index.js",
+    "bot:deploy": "node bot/src/deploy-commands.js",
+    "web": "npm --prefix web run dev",
+    "web:build": "npm --prefix web run build",
+    "check": "node --check bot/src/index.js && node --check bot/src/deploy-commands.js"
+  },
+  "dependencies": {
+    "discord.js": "^14.16.3",
+    "dotenv": "^16.4.7"
+  }
+}

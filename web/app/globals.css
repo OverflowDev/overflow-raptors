@@ -1,0 +1,25 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background:
+    radial-gradient(circle at 18% 14%, rgba(53, 217, 255, 0.24), transparent 28%),
+    radial-gradient(circle at 68% 18%, rgba(255, 43, 214, 0.24), transparent 28%),
+    radial-gradient(circle at 88% 72%, rgba(255, 176, 56, 0.22), transparent 26%),
+    linear-gradient(180deg, #07070c 0%, #10101a 58%, #07070c 100%);
+  color: #f8f8ff;
+  overflow-x: hidden;
+}
+
+pre {
+  white-space: pre;
+}
